@@ -1,0 +1,35 @@
+parameter,value_json
+source,"""kinova_hardware"""
+controller,"""PD_task"""
+started_at,"""2026-11-02T16:42:44.088691-05:00"""
+requested_duration_s,10.0
+requested_sample_interval_s,0.001
+kp,"[50.0, 50.0, 50.0, 2.0, 2.0, 2.0]"
+kd,"[20.0, 20.0, 20.0, 0.5, 0.5, 0.5]"
+joint_damping_Nms_per_rad,0.2
+torque_limits_Nm,"[39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]"
+gravity_world_m_s2,"[0.0, 0.0, -9.81]"
+urdf_path,"""/home/adithya/pin_sim_ws/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"""
+safety_filter_enabled,false
+target_tool_pose,"[[4.926595847641722e-05, -0.0017654753417021456, 0.999998440333626, 0.45], [0.999999998753871, -7.983054402025778e-06, -4.928012916128409e-05, 0.25], [8.070044803994394e-06, 0.9999984415153309, 0.0017654749462091153, 0.45], [0.0, 0.0, 0.0, 1.0]]"
+target_tool_velocity,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+time_semantics,"""Host monotonic elapsed time when feedback was received; not robot timestamp."""
+command_semantics,"""Command in each response row was sent before that row feedback; command_time_s records send start."""
+command_applied_semantics,"""True means cyclic response received, not proof torque was physically achieved."""
+measured_torque_semantics,"""Raw Kortex joint sensor torque; sign not corrected to command convention."""
+acceleration_semantics,"""Joint angular and tool-origin accelerations unavailable; their CSV cells remain blank. Raw base/wrist IMU linear acceleration is recorded separately in sensor axes without gravity removal."""
+frames,"""CSV tool pose is URDF end_effector_link in model base. Feedback CSV tool point is configured robot tool in robot base."""
+last_attempted_command_time_s,10.490778540000065
+last_attempted_command_model_order_Nm,"[-0.40334833077498916, -11.959468765882988, -0.7804043005718269, 9.600416273239484, 1.001687375649113, 2.0182571024014804, 0.6700225437820853]"
+last_exchange_response_received,true
+run_status,"""completed"""
+singularity_detected,false
+stop_reason,"""completed"""
+actual_recorded_duration_s,10.491342457999963
+reject_run,false
+sample_count,10001
+valid_command_samples,10000
+csv_schema_version,1
+saved_at,"""2026-11-02T16:42:56.366798-05:00"""
+filename_timezone,"""America/New_York"""
+run_id,"""2026-11-02_16-42-56_366825_8ee9ef3a"""

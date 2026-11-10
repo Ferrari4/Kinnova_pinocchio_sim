@@ -1,0 +1,35 @@
+parameter,value_json
+source,"""kinova_hardware"""
+controller,"""PD_task"""
+started_at,"""2026-10-31T17:33:53.653338-04:00"""
+requested_duration_s,10.0
+requested_sample_interval_s,0.001
+kp,"[50.0, 50.0, 50.0, 2.0, 2.0, 2.0]"
+kd,"[20.0, 20.0, 20.0, 0.5, 0.5, 0.5]"
+joint_damping_Nms_per_rad,0.2
+torque_limits_Nm,"[39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]"
+gravity_world_m_s2,"[0.0, 0.0, -9.81]"
+urdf_path,"""/home/adithya/pin_sim_ws/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"""
+safety_filter_enabled,false
+target_tool_pose,"[[-0.0005746760230996913, -0.0017881433370716864, 0.9999982361438826, 0.45], [0.9999995309548441, -0.0007806658653373044, 0.0005732808222699896, 0.25], [0.0007796393800724281, 0.9999980965502963, 0.0017885911283064778, 0.45], [0.0, 0.0, 0.0, 1.0]]"
+target_tool_velocity,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+time_semantics,"""Host monotonic elapsed time when feedback was received; not robot timestamp."""
+command_semantics,"""Command in each response row was sent before that row feedback; command_time_s records send start."""
+command_applied_semantics,"""True means cyclic response received, not proof torque was physically achieved."""
+measured_torque_semantics,"""Raw Kortex joint sensor torque; sign not corrected to command convention."""
+acceleration_semantics,"""Unavailable; CSV cells blank. No simulated accelerations recorded."""
+frames,"""CSV tool pose is URDF end_effector_link in model base. Feedback CSV tool point is configured robot tool in robot base."""
+last_attempted_command_time_s,18.898283241000172
+last_attempted_command_model_order_Nm,"[-0.4372348606962936, -12.478632315813513, -1.083732838377881, 6.997510186124422, 0.8953479132249975, 2.3054364750095546, 0.6042965034951985]"
+last_exchange_response_received,true
+run_status,"""completed"""
+singularity_detected,false
+stop_reason,"""completed"""
+actual_recorded_duration_s,18.899384334999922
+reject_run,false
+sample_count,10001
+valid_command_samples,10000
+csv_schema_version,1
+saved_at,"""2026-10-31T17:34:14.359217-04:00"""
+filename_timezone,"""America/New_York"""
+run_id,"""2026-10-31_17-34-14_359250_f3984d77"""

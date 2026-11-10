@@ -1,0 +1,41 @@
+parameter,value_json
+source,"""kinova_hardware"""
+controller,"""PD_joint"""
+started_at,"""2026-10-31T18:05:34.279088-04:00"""
+requested_duration_s,2.0
+requested_sample_interval_s,0.001
+kp,1.0
+kd,1.0
+joint_damping_Nms_per_rad,0.0
+torque_limits_Nm,"[39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]"
+gravity_world_m_s2,"[0.0, 0.0, -9.81]"
+urdf_path,"""/home/adithya/pin_sim_ws/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"""
+safety_filter_enabled,false
+target_tool_pose,"[[0.005761327262673865, 0.9996745137328013, -0.024853042092712392, 0.2346092985768833], [0.9999066232586755, -0.005451126091761112, 0.012531160671183577, 0.2103802724722529], [0.012391604884261644, -0.024922917514237676, -0.9996125731056875, 0.3465640913371115], [0.0, 0.0, 0.0, 1.0]]"
+target_tool_velocity,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+time_semantics,"""Host monotonic elapsed time when feedback was received; not robot timestamp."""
+command_semantics,"""Command in each response row was sent before that row feedback; command_time_s records send start."""
+command_applied_semantics,"""True means cyclic response received, not proof torque was physically achieved."""
+measured_torque_semantics,"""Raw Kortex joint sensor torque; sign not corrected to command convention."""
+acceleration_semantics,"""Unavailable; CSV cells blank. No simulated accelerations recorded."""
+frames,"""CSV tool pose is URDF end_effector_link in model base. Feedback CSV tool point is configured robot tool in robot base."""
+test,"""joint_PD_current_pose_hold"""
+target_joint_position_rad,"[-0.5660772602494983, 0.15932582596664657, 2.973896861856921, -2.049573834931053, 0.0006775081813161776, -0.9450157885957822, 0.8329660820498441]"
+max_drift_deg,3.0
+max_speed_deg_s,10.0
+max_feedback_age_s,0.02
+automatic_home,false
+last_attempted_command_time_s,2.000077271000009
+last_attempted_command_model_order_Nm,"[-0.0036690782590650768, -8.760395662644788, -0.29328416724006895, 5.490816782491861, 0.01794953108209371, -0.0958460176053409, 0.0014863394654208886]"
+last_exchange_response_received,true
+run_status,"""completed"""
+singularity_detected,false
+stop_reason,"""completed"""
+actual_recorded_duration_s,2.001201134000098
+reject_run,false
+sample_count,1173
+valid_command_samples,1172
+csv_schema_version,1
+saved_at,"""2026-10-31T18:05:37.535942-04:00"""
+filename_timezone,"""America/New_York"""
+run_id,"""2026-10-31_18-05-37_535981_ee7c4eea"""

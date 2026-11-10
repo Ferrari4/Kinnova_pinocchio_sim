@@ -1,0 +1,35 @@
+parameter,value_json
+source,"""kinova_hardware"""
+controller,"""PD_task"""
+started_at,"""2026-11-02T16:56:38.729888-05:00"""
+requested_duration_s,10.0
+requested_sample_interval_s,0.001
+kp,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+kd,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+joint_damping_Nms_per_rad,0.2
+torque_limits_Nm,"[39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]"
+gravity_world_m_s2,"[0.0, 0.0, -9.81]"
+urdf_path,"""/home/adithya/pin_sim_ws/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"""
+safety_filter_enabled,false
+target_tool_pose,"[[2.0056797093629974e-05, 0.0002562794867113684, 0.999999966959275, 0.45], [0.9999999997938127, -3.1835203955350894e-06, -2.0055981881185784e-05, 0.25], [3.1783803536072635e-06, 0.9999999671553457, -0.00025627955050975675, 0.45], [0.0, 0.0, 0.0, 1.0]]"
+target_tool_velocity,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+time_semantics,"""Host monotonic elapsed time when feedback was received; not robot timestamp."""
+command_semantics,"""Command in each response row was sent before that row feedback; command_time_s records send start."""
+command_applied_semantics,"""True means cyclic response received, not proof torque was physically achieved."""
+measured_torque_semantics,"""Raw Kortex joint sensor torque; sign not corrected to command convention."""
+acceleration_semantics,"""Joint angular and tool-origin accelerations unavailable; their CSV cells remain blank. Raw base/wrist IMU linear acceleration is recorded separately in sensor axes without gravity removal."""
+frames,"""CSV tool pose is URDF end_effector_link in model base. Feedback CSV tool point is configured robot tool in robot base."""
+last_attempted_command_time_s,11.671536940999431
+last_attempted_command_model_order_Nm,"[-8.275687262317274e-05, -11.693092730995536, 0.05196722822100626, 9.96155258611831, 1.0130406430562766, 2.3539878778708485, 0.04374305782861902]"
+last_exchange_response_received,true
+run_status,"""completed"""
+singularity_detected,false
+stop_reason,"""completed"""
+actual_recorded_duration_s,11.67213024099965
+reject_run,false
+sample_count,10001
+valid_command_samples,10000
+csv_schema_version,1
+saved_at,"""2026-11-02T16:56:51.906597-05:00"""
+filename_timezone,"""America/New_York"""
+run_id,"""2026-11-02_16-56-51_906633_98b22186"""

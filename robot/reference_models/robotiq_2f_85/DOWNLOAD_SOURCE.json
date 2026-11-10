@@ -1,0 +1,109 @@
+{
+  "repository": "https://github.com/Kinovarobotics/ros_kortex",
+  "branch": "noetic-devel",
+  "commit": "c3280d8a6a6b5d96590d51538e3f265710a6c77d",
+  "upstream_directory": "kortex_description/grippers/robotiq_2f_85",
+  "files": [
+    {
+      "path": "LICENSE",
+      "bytes": 1296,
+      "sha256": "bfe9a4de3ec95dac1d2bf02df4d774ecfd6d492df1fa33476c3af5576bd08435"
+    },
+    {
+      "path": "README.md",
+      "bytes": 695,
+      "sha256": "b7b779ba109fbabae5d2122d80cd594a9e433a49bc18e5a020cc731051729170"
+    },
+    {
+      "path": "config/joint_limits.yaml",
+      "bytes": 124,
+      "sha256": "2107a26a39ec761dc039070b763357d25b4b6cf7ad4207ff473751075e447b17"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_85_base_link.stl",
+      "bytes": 86384,
+      "sha256": "d8844d7d09e05423b6edb56b354eef561ad6cf4787d8b7f980232cd4346f46bf"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_85_inner_finger.dae",
+      "bytes": 21799,
+      "sha256": "807aff52c5a12ca5429cfb2eb19cc88dfaf0083bac6b69e24d49f6beb29aa2c8"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_85_inner_knuckle.dae",
+      "bytes": 18425,
+      "sha256": "a8e6bb0b3b5ef6ea1323aa698a16dc1ec1a878ed2c2bcd43547750a18e72d9b4"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_85_outer_finger.dae",
+      "bytes": 21252,
+      "sha256": "5e45e7773260cc4b04bbae626af94bfdd49c38b3c69fc248cf0708e5fa65a39f"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_85_outer_knuckle.dae",
+      "bytes": 25969,
+      "sha256": "8c7ce8ee42044149f9a956d55f33f06e6b75e5e35080ee4bf1e8cb381535aeb7"
+    },
+    {
+      "path": "meshes/collision/robotiq_arg2f_base_link.stl",
+      "bytes": 86384,
+      "sha256": "111e37f13a664989dd54226f80f521b32ea0b71c975282a16696b14be7cc9249"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_base_link.dae",
+      "bytes": 2523721,
+      "sha256": "d03d6e7395b0aa11ae7954b2f04a0a650448547d5d4f367238098ccd848b3eb5"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_inner_finger.dae",
+      "bytes": 154078,
+      "sha256": "3172e8fe000fda75b9b29b48cd8cad4011d184a6df23eb2c3adb6c1f5a4eae93"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_inner_knuckle.dae",
+      "bytes": 117207,
+      "sha256": "19b12510eec739a1a4655ff633ce3f02ad3c2eda2cb8f451df900ddfa76c8f14"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_outer_finger.dae",
+      "bytes": 120496,
+      "sha256": "32d842e51e0ddd25b3354af212131befa191c183cf4cdb61f82ecbe5c5276323"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_outer_knuckle.dae",
+      "bytes": 69464,
+      "sha256": "f1cc5198c9f3b06979af07d2944034b32acbb6130df5396dc2c7253cb656f587"
+    },
+    {
+      "path": "meshes/visual/robotiq_arg2f_85_pad.dae",
+      "bytes": 4136,
+      "sha256": "0f1d5b8403fed489fb40b389e3d9ec27882db324d77d20cc84cf8bb8901fee80"
+    },
+    {
+      "path": "meshes/visual/robotiq_gripper_coupling.stl",
+      "bytes": 160684,
+      "sha256": "4281e83002a25c20dc07c68b8d77da30a13e9a8401f157f6848ed8287d7cce44"
+    },
+    {
+      "path": "urdf/robotiq_2f_85_macro.xacro",
+      "bytes": 383,
+      "sha256": "79184533889ac67b41251411803424d313db6f1a3a475d43971631afb8fc37f9"
+    },
+    {
+      "path": "urdf/robotiq_2f_85_transmission_macro.xacro",
+      "bytes": 3860,
+      "sha256": "11a9413108407d8e96cd6ece5d394e6b35c16bc87729f7f3399227124e7c43fe"
+    },
+    {
+      "path": "urdf/robotiq_arg2f.xacro",
+      "bytes": 2751,
+      "sha256": "6838bd41204e3d53a59c79056bb7da02f921117915c81c250b6e30c022ff89cc"
+    },
+    {
+      "path": "urdf/robotiq_arg2f_85_model_macro.xacro",
+      "bytes": 10018,
+      "sha256": "e860df7100a0aa259109e55280a2768820a65ed913110cb1043e55b5d226a5dd"
+    }
+  ],
+  "note": "Reference download only; not expanded or integrated into the active robot model."
+}

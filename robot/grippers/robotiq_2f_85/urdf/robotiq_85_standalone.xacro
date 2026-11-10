@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<robot name="robotiq_85_standalone"
+       xmlns:xacro="http://ros.org/wiki/xacro">
+
+  <xacro:include filename="robotiq_arg2f_85_model_macro.xacro" />
+
+  <!-- Temporary mounting frame for inspecting the gripper alone -->
+  <link name="gripper_mount" />
+
+  <xacro:robotiq_arg2f_85
+      parent="gripper_mount"
+      prefix="gripper_" />
+
+</robot>

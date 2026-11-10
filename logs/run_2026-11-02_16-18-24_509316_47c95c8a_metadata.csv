@@ -1,0 +1,67 @@
+parameter,value_json
+started_at,"""2026-11-02T16:14:55.798840-05:00"""
+source,"""pinocchio_simulation"""
+controller,"""PD_task"""
+initial_configuration_name,"""HOME_POSITION"""
+initial_joint_positions_rad,"[0.0, 0.26, 3.14, -2.27, 0.0, 0.96, 1.57]"
+initial_configuration,"[1.0, 0.0, 0.26, -0.9999987317275395, 0.0015926529164868282, -2.27, 1.0, 0.0, 0.96, 0.0007963267107332633, 0.9999996829318346]"
+initial_joint_velocities_rad_s,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+initial_tool_pose_world,"[[-0.001537972636696777, -0.0007947912824917346, 0.999998501472371, 0.45610024350376543], [0.9999980856440496, -0.0012109128009612057, 0.0015370095727829576, 0.0019873494515937045], [0.0012096893845653614, 0.9999989509979538, 0.0007966521117314531, 0.4341896503649424], [0.0, 0.0, 0.0, 1.0]]"
+physics_step_s,0.001
+requested_duration_s,10.0
+integration_method,"""semi_implicit_euler"""
+kp,"[50.0, 50.0, 50.0, 2.0, 2.0, 2.0]"
+kd,"[20.0, 20.0, 20.0, 0.5, 0.5, 0.5]"
+joint_damping_Nms_per_rad,0.2
+gain_order,"""linear_xyz_then_angular_xyz"""
+kp_units,"""N/m for translation; Nm/rad for rotation"""
+kd_units,"""Ns/m for translation; Nms/rad for rotation"""
+gravity_compensation,true
+gravity_world_m_s2,"[0.0, 0.0, -9.81]"
+model_joint_damping,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+model_joint_friction,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+final_sample_semantics,"""final_evaluation predicts acceleration under evaluated torque; no integration step follows"""
+singularity_guard_enabled,true
+singularity_monitor_enabled,true
+singularity_threshold,0.001
+jacobian_characteristic_length_m,1.0
+requested_target_position,"[0.45610024350376543, 0.0019873494515937045, 0.4341896503649424]"
+requested_target_velocity,"[0.0, 0.0, 0.0]"
+controller_target_position,"[[-0.001537972636696777, -0.0007947912824917346, 0.999998501472371, 0.45610024350376543], [0.9999980856440496, -0.0012109128009612057, 0.0015370095727829576, 0.0019873494515937045], [0.0012096893845653614, 0.9999989509979538, 0.0007966521117314531, 0.4341896503649424], [0.0, 0.0, 0.0, 1.0]]"
+controller_target_velocity,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+target_tool_pose_world,"[[-0.001537972636696777, -0.0007947912824917346, 0.999998501472371, 0.45610024350376543], [0.9999980856440496, -0.0012109128009612057, 0.0015370095727829576, 0.0019873494515937045], [0.0012096893845653614, 0.9999989509979538, 0.0007966521117314531, 0.4341896503649424], [0.0, 0.0, 0.0, 1.0]]"
+target_tool_velocity_world,"[0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"
+tip_frame,"""end_effector_link"""
+task_reference,"""LOCAL_WORLD_ALIGNED"""
+task_vector_order,"""linear_xyz_angular_xyz"""
+joint_names,"[""joint_1"", ""joint_2"", ""joint_3"", ""joint_4"", ""joint_5"", ""joint_6"", ""joint_7""]"
+nq,11
+nv,7
+torque_limits_Nm,"[39.0, 39.0, 39.0, 39.0, 9.0, 9.0, 9.0]"
+velocity_limits_rad_s,"[1.3963, 1.3963, 1.3963, 1.3963, 1.2218, 1.2218, 1.2218]"
+position_lower_limits_configuration,"[-1.01, -1.01, -2.24, -1.01, -1.01, -2.57, -1.01, -1.01, -2.09, -1.01, -1.01]"
+position_upper_limits_configuration,"[1.01, 1.01, 2.24, 1.01, 1.01, 2.57, 1.01, 1.01, 2.09, 1.01, 1.01]"
+velocity_limits_enforced,false
+torque_limits_enforced,true
+urdf_path,"""/home/adithya/pin_sim_ws/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"""
+urdf_sha256,"""ec89e271263eea439fc15a7d6a3fc906c85b69041ca80e4a936ec4ab9981a267"""
+pinocchio_version,"""4.1.0"""
+numpy_version,"""2.5.4"""
+tool_linear_acceleration,"""classical acceleration of tool origin, world axes"""
+run_status,"""completed"""
+singularity_detected,false
+singularity_time_s,null
+reject_run,false
+stop_reason,"""completed"""
+error_type,null
+final_logged_time_s,10.0
+wall_duration_s,18.900281517000167
+minimum_sigma_min,0.1582651825450114
+final_configuration,"[1.0, -1.9654056160336722e-17, 0.26, -0.9999987317275395, 0.001592652916486807, -2.27, 1.0, 4.3286541018261524e-17, 0.96, 0.0007963267107332862, 0.9999996829318346]"
+final_joint_velocities_rad_s,"[8.881784196995675e-19, -4.725109192804669e-16, 6.972200594645987e-17, -7.47846229387506e-16, -1.1102230246273107e-19, -7.176481631177016e-16, -3.4305891460917257e-17]"
+sample_count,10001
+valid_command_samples,10001
+csv_schema_version,1
+saved_at,"""2026-11-02T16:18:24.509286-05:00"""
+filename_timezone,"""America/New_York"""
+run_id,"""2026-11-02_16-18-24_509316_47c95c8a"""
