@@ -30,3 +30,14 @@ dist/
 Thumbs.db
 
 .meshcat-server.log
+
+# Folders
+logs/
+plots/
+
+# Generated files
+*.pdf
+*.png
+*.svg
+*.txt
+

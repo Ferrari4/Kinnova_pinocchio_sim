@@ -10,6 +10,7 @@ from kortex_api.RouterClient import RouterClientSendOptions
 import os
 import sys
 import time
+import math
 import threading
 
 class torque_controller_hardware():
@@ -113,61 +114,65 @@ class torque_controller_hardware():
         
         return finished
 
-    def init_controller(self):
+    def _check_gravity_values(self, gravity_fn):
+        """Ask the caller for gravity torques at the current pose and check them."""
+        torques = [float(t) for t in gravity_fn(self.base_feedback)]
+        if len(torques) != self.actuator_count:
+            raise ValueError("gravity_fn must return one torque per actuator.")
+        if not all(math.isfinite(t) for t in torques):
+            raise ValueError("gravity_fn returned a non-finite torque.")
+        return torques
 
+    def init_controller(self, gravity_fn):
+        """Switch to torque mode joint by joint, holding the arm with gravity_fn's torques.
+
+        gravity_fn(feedback) must return the gravity-holding torque for each actuator.
+        """
         if self.cyclic_running:
             return True
-        # Move to Home position first
+
+        # Gate: no gravity source, no torque mode.
+        if not callable(gravity_fn):
+            raise ValueError("init_controller needs a gravity torque function.")
+
         if not self.MoveToHomePosition():
             return False
-        print("Init Cyclic")
-        sys.stdout.flush()
 
         base_feedback = self.SendCallWithRetry(self.base_cyclic.RefreshFeedback, 3)
-        if base_feedback:
-            self.base_feedback = base_feedback
-
-            # Initialize every joint's command from measured feedback
-            for x in range(self.actuator_count):
-                self.base_command.actuators[x].flags = 1
-                self.base_command.actuators[x].position = (
-                    self.base_feedback.actuators[x].position
-                )
-                self.base_command.actuators[x].torque_joint = (
-                    self.base_feedback.actuators[x].torque
-                )
-
-            # Set the arm to low-level servoing
-            base_servo_mode = Base_pb2.ServoingModeInformation()
-            base_servo_mode.servoing_mode = Base_pb2.LOW_LEVEL_SERVOING
-            self.base.SetServoingMode(base_servo_mode)
-
-            # Send the initial command and receive fresh feedback
-            self.base_feedback = self.base_cyclic.Refresh(
-                self.base_command, 0, self.sendOption
-            )
-
-            # Switch every arm actuator to torque mode
-            control_mode_message = ActuatorConfig_pb2.ControlModeInformation()
-            control_mode_message.control_mode = (
-                ActuatorConfig_pb2.ControlMode.Value("TORQUE")
-            )
-
-            for x in range(self.actuator_count):
-                device_id = x + 1
-                self.actuator_config.SetControlMode(
-                    control_mode_message, device_id
-                )
-
-            # The caller runs the control loop; initialization starts no thread.
-            self.kill_the_thread = False
-            self.already_stopped = False
-            self.cyclic_running = True
-            return True
-
-        else:
+        if not base_feedback:
             print("InitCyclic: failed to communicate")
             return False
+        self.base_feedback = base_feedback
+
+        # Gate again: the torques must be valid before leaving high-level control.
+        self._check_gravity_values(gravity_fn)
+
+        # Start the command from the measured joint positions.
+        for x in range(self.actuator_count):
+            self.base_command.actuators[x].flags = 1
+            self.base_command.actuators[x].position = self.base_feedback.actuators[x].position
+
+        self.kill_the_thread = False
+        self.already_stopped = False
+
+        try:
+            servo = Base_pb2.ServoingModeInformation()
+            servo.servoing_mode = Base_pb2.LOW_LEVEL_SERVOING
+            self.base.SetServoingMode(servo)
+            self.step_with_torque(self._check_gravity_values(gravity_fn))
+
+            mode = ActuatorConfig_pb2.ControlModeInformation()
+            mode.control_mode = ActuatorConfig_pb2.ControlMode.Value("TORQUE")
+            for device_id in range(1, self.actuator_count + 1):
+                self.actuator_config.SetControlMode(mode, device_id)
+                self.step_with_torque(self._check_gravity_values(gravity_fn))
+        except Exception:
+            # Don't leave the arm half-switched: go back to position mode.
+            self.stop_controller()
+            raise
+
+        self.cyclic_running = True
+        return True
 
     def stop_controller(self):
         print("Stopping the controller...")
