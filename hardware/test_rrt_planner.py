@@ -20,7 +20,7 @@ PROJECT_ROOT = HARDWARE_DIR.parent
 sys.path.insert(0, str(HARDWARE_DIR))
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from rt_plannar import CollisionWorld, plan_to_pose
+from rrt_star_planner import CollisionWorld, plan_to_pose
 
 URDF = PROJECT_ROOT / "Kinnova_pinocchio_sim/robot/urdf/gen3_7dof_vision_robotiq_85.urdf"
 TOOL_FRAME = "gripper_tool_frame"

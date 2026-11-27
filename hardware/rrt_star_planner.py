@@ -16,7 +16,6 @@ update_data_sim builds before calling pin.integrate.
 """
 
 import time
-
 import numpy as np
 import pinocchio as pin
 

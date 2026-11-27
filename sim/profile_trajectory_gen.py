@@ -21,7 +21,6 @@ Run this file directly to compare the two profiles:
 
 import numpy as np
 
-
 def _as_array(value, dofs, name):
     arr = np.asarray(value, dtype=float)
     if arr.ndim == 0:
@@ -29,7 +28,6 @@ def _as_array(value, dofs, name):
     if arr.shape != (dofs,):
         raise ValueError(f"{name} must have {dofs} entries, got shape {arr.shape}")
     return arr
-
 
 class _Generator:
     """Shared setup and the hold-at-target behaviour."""
@@ -42,7 +40,7 @@ class _Generator:
         self.max_jerk = _as_array(max_jerk, dofs, "max_jerk")
         self.duration = 0.0
         self._target = None
-        self._done = True
+        self._done = False
 
     @property
     def done(self):
@@ -56,78 +54,103 @@ class _Generator:
         if self._target is None:
             raise RuntimeError("call start() before step()")
 
-
 class QuinticGenerator(_Generator):
-    """
-    Rest-to-rest quintic: q(s) = q0 + (qf - q0) * (10 s^3 - 15 s^4 + 6 s^5), s = t / T.
-
-    Velocity and acceleration are zero at both ends. If no duration is given,
-    T is the shortest time that keeps every joint inside its velocity,
-    acceleration and jerk limits. All joints share the same T.
-    """
-
     # Peak values of the normalised profile and its derivatives.
     _PEAK_VEL = 1.875        # * d / T
     _PEAK_ACC = 5.7735027    # * d / T^2   (10 / sqrt(3))
     _PEAK_JERK = 60.0        # * d / T^3   (at the two ends)
 
-    def start(self, q_current, q_target, duration=None):
+    def quintic_coeffs(self, q0, v0, a0, qf, vf, af, T):
+        A = np.array([
+            [1, 0, 0,    0,      0,       0],
+            [0, 1, 0,    0,      0,       0],
+            [0, 0, 2,    0,      0,       0],
+            [1, T, T**2, T**3,   T**4,    T**5],
+            [0, 1, 2*T,  3*T**2, 4*T**3,  5*T**4],
+            [0, 0, 2,    6*T,    12*T**2, 20*T**3],
+        ])
+        return np.linalg.solve(A, np.array([q0, v0, a0, qf, vf, af]))
+
+    def quintic_eval(self, c, t):
+        pos = c[0] + c[1]*t + c[2]*t**2 + c[3]*t**3 + c[4]*t**4 + c[5]*t**5
+        vel = c[1] + 2*c[2]*t + 3*c[3]*t**2 + 4*c[4]*t**3 + 5*c[5]*t**4
+        acc = 2*c[2] + 6*c[3]*t + 12*c[4]*t**2 + 20*c[5]*t**3
+        return pos, vel, acc
+
+    MIN_DURATION = 1.0
+    def start(self, q_current, q_target, duration=None, qd_current=None, qdd_current=None, qd_target=None, qdd_target=None):
         self._q0 = _as_array(q_current, self.dofs, "q_current")
         self._target = _as_array(q_target, self.dofs, "q_target")
         self._delta = self._target - self._q0
         dist = np.abs(self._delta)
 
-        if duration is None:
+        zeros = np.zeros(self.dofs)
+        v0 = zeros if qd_current is None else _as_array(qd_current, self.dofs, "qd_current")
+        a0 = zeros if qdd_current is None else _as_array(qdd_current, self.dofs, "qdd_current")
+        vf = zeros if qd_target is None else _as_array(qd_target, self.dofs, "qd_target")
+        af = zeros if qdd_target is None else _as_array(qdd_target, self.dofs, "qdd_target")
+        at_rest = not (v0.any() or a0.any() or vf.any() or af.any()) # True if only all intial and final velocity and accleration is zeros
+
+        # Shortest duration that keeps a rest-to-rest move inside the limits.
+        t_min = self.MIN_DURATION
+        if at_rest:
             t_vel = self._PEAK_VEL * dist / self.max_velocity
             t_acc = np.sqrt(self._PEAK_ACC * dist / self.max_acceleration)
             t_jerk = np.cbrt(self._PEAK_JERK * dist / self.max_jerk)
-            duration = float(np.max([t_vel, t_acc, t_jerk]))
+            t_min = max(t_min, float(np.max([t_vel, t_acc, t_jerk])))
+
+        if duration is None:
+            if not at_rest:
+                raise ValueError("duration is required when a start or end velocity/acceleration is non-zero")
+            duration = t_min
+        elif duration < t_min and dist.any():
+            raise ValueError(f"duration {duration:.3f} s is too short; need at least {t_min:.3f} s")
 
         self.duration = float(duration)
         self._t = 0.0
-        self._done = self.duration <= 0.0
+        self._done = self.duration <= 0.0 or (at_rest and not dist.any())
 
-    def step(self):
+        if not self._done:
+            self.c = self.quintic_coeffs(self._q0, v0, a0, self._target, vf, af, self.duration)
+
+    def step(self, dt=None):
         self._check_started()
         if self._done:
             return self._hold()
 
-        self._t += self.dt
+        self._t += self.dt if dt is None else dt
         if self._t >= self.duration:
             self._done = True
             return self._hold()
 
-        T = self.duration
-        s = self._t / T
-        pos = 10 * s**3 - 15 * s**4 + 6 * s**5
-        vel = (30 * s**2 - 60 * s**3 + 30 * s**4) / T
-        acc = (60 * s - 180 * s**2 + 120 * s**3) / T**2
-        return (self._q0 + self._delta * pos,
-                self._delta * vel,
-                self._delta * acc,
-                False)
-
+        pos, vel, acc = self.quintic_eval(self.c, self._t)
+        return pos, vel, acc, self._done
 
 class SCurveGenerator(_Generator):
     """
     Jerk-limited S-curve from Ruckig. Time-optimal under the velocity,
     acceleration and jerk limits, with all joints synchronised.
 
-    Unlike the quintic, start() may be called mid-motion to retarget: the new
-    profile continues from the current reference state.
+    The whole profile is calculated once in start() and then sampled at the
+    elapsed time, so step() may be given the measured loop period.
+
+    Unlike the quintic, start() may be called mid-motion to retarget: pass the
+    last reference (q, qd, qdd) so the new profile continues from it.
     """
+
+    MIN_DURATION = 4.0       # s; set to 8.0 on the real arm
 
     def __init__(self, dofs, dt, max_velocity, max_acceleration, max_jerk):
         super().__init__(dofs, dt, max_velocity, max_acceleration, max_jerk)
         try:
-            from ruckig import InputParameter, OutputParameter, Result, Ruckig
+            from ruckig import InputParameter, Result, Ruckig, Trajectory
         except ImportError as exc:
             raise ImportError("the scurve generator needs Ruckig: pip install ruckig") from exc
 
         self._Result = Result
-        self._otg = Ruckig(dofs, self.dt)
+        self._otg = Ruckig(dofs)
         self._inp = InputParameter(dofs)
-        self._out = OutputParameter(dofs)
+        self._traj = Trajectory(dofs)
         self._inp.max_velocity = self.max_velocity.tolist()
         self._inp.max_acceleration = self.max_acceleration.tolist()
         self._inp.max_jerk = self.max_jerk.tolist()
@@ -143,31 +166,32 @@ class SCurveGenerator(_Generator):
         self._inp.target_position = self._target.tolist()
         self._inp.target_velocity = zeros
         self._inp.target_acceleration = zeros
-        self.duration = 0.0
-        self._done = False
+        if self.MIN_DURATION > 0.0:
+            self._inp.minimum_duration = self.MIN_DURATION
 
-    def step(self):
+        result = self._otg.calculate(self._inp, self._traj)
+        if result not in (self._Result.Working, self._Result.Finished):
+            raise RuntimeError(f"Ruckig failed: {result}")
+
+        self.duration = self._traj.duration
+        self._t = 0.0
+        self._done = self.duration <= 0.0
+
+    def step(self, dt=None):
         self._check_started()
         if self._done:
             return self._hold()
 
-        result = self._otg.update(self._inp, self._out)
-        if result not in (self._Result.Working, self._Result.Finished):
-            raise RuntimeError(f"Ruckig failed: {result}")
-
-        self.duration = self._out.trajectory.duration
-        q = np.array(self._out.new_position)
-        qd = np.array(self._out.new_velocity)
-        qdd = np.array(self._out.new_acceleration)
-        self._out.pass_to_input(self._inp)
-
-        if result == self._Result.Finished:
+        self._t += self.dt if dt is None else dt
+        if self._t >= self.duration:
             self._done = True
-        return q, qd, qdd, self._done
+            return self._hold()
+
+        q, qd, qdd = self._traj.at_time(self._t)
+        return np.array(q), np.array(qd), np.array(qdd), False
 
 
 _GENERATORS = {"quintic": QuinticGenerator, "scurve": SCurveGenerator}
-
 
 def make_generator(kind, dofs, dt, max_velocity, max_acceleration, max_jerk):
     """kind is "quintic" or "scurve". Limits may be a scalar or one value per joint."""
@@ -177,10 +201,9 @@ def make_generator(kind, dofs, dt, max_velocity, max_acceleration, max_jerk):
         raise ValueError(f"unknown generator {kind!r}; choose from {sorted(_GENERATORS)}") from None
     return cls(dofs, dt, max_velocity, max_acceleration, max_jerk)
 
-
-def rollout(gen, q_start, q_target, hold_steps=0):
+def rollout(gen, q_start, q_target, hold_steps=0, **start_kwargs):
     """Run a whole move offline. Returns t, q, qd, qdd arrays (one row per cycle)."""
-    gen.start(q_start, q_target)
+    gen.start(q_start, q_target, **start_kwargs)
     qs, qds, qdds = [], [], []
     done = False
     while not done:
@@ -195,7 +218,6 @@ def rollout(gen, q_start, q_target, hold_steps=0):
         qdds.append(qdd)
     t = gen.dt * np.arange(1, len(qs) + 1)
     return t, np.array(qs), np.array(qds), np.array(qdds)
-
 
 if __name__ == "__main__":
     DOFS, DT = 3, 0.001

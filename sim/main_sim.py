@@ -7,9 +7,10 @@ import hashlib
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .lie_cbf_filter import lie_safety_filter
-from .get_obs import ObstacleScene, get_obs
-from .meshcat_viewer import get_meshcat_viewer
+from sim.lie_cbf_filter import lie_safety_filter
+from sim.get_obs import ObstacleScene, get_obs
+from sim.meshcat_viewer import get_meshcat_viewer
+from sim.profile_trajectory_gen import make_generator
 
 from pinocchio.visualize import MeshcatVisualizer
 from pinocchio import (integrate, neutral, difference,framesForwardKinematics, computeGeneralizedGravity, 
@@ -22,7 +23,6 @@ class SingularityError(RuntimeError):
     def __init__(self, sigma_min, threshold):
         super().__init__(f"Singularity guard: scaled sigma_min={sigma_min:.6g} <= "
                          f"threshold={threshold:.6g}")
-
 
 class kinnova_simulator():
 
@@ -53,7 +53,7 @@ class kinnova_simulator():
         scene = ObstacleScene(viewer=self.meshcat_viz.viewer)
         self.obstacles = get_obs(
             scene,
-            position=[0.45305, 0.12599, 0.44209],
+            position=[0.40305, 0.40305, 0.03],
             kind="sphere",
             size=0.03,                  # Radius in metres
             name="test_sphere",
@@ -122,6 +122,55 @@ class kinnova_simulator():
 
         return jacobian.T @ wrench + gravity + damping_torque
 
+    def kinematics(self, values, method="k", q_init=None, max_iter=200, tol=1e-5, damping=1e-6):
+        """
+        method="k"    : joint angles (nv,) -> [x, y, z, roll, pitch, yaw] of self.tip_frame.
+        method="invk" : [x, y, z, roll, pitch, yaw] -> joint angles (nv,).
+
+        Metres and radians, world frame. The inverse solve starts from q_init
+        (a configuration; default: the current self.q) and returns the solution
+        closest to it, so the angles can be used directly as a joint target.
+        """
+        values = np.asarray(values, dtype=float)
+
+        if method == "k":
+            assert values.shape == (self.model.nv,), f"expected {self.model.nv} joint angles"
+            q = integrate(self.model, neutral(self.model), values)
+            forwardKinematics(self.model, self.log_data, q)
+            updateFramePlacements(self.model, self.log_data)
+            pose = self.log_data.oMf[self.tip_frame]
+            return np.r_[pose.translation, pin.rpy.matrixToRpy(pose.rotation)]
+
+        if method == "invk":
+            assert values.shape == (6,), "expected 6 values: 3 position, 3 rotation (roll, pitch, yaw)"
+            target = SE3(pin.rpy.rpyToMatrix(*values[3:]), values[:3])
+            q_start = self.q.copy() if q_init is None else np.asarray(q_init, dtype=float)
+            q = q_start.copy()
+
+            for _ in range(max_iter):
+                forwardKinematics(self.model, self.log_data, q)
+                updateFramePlacements(self.model, self.log_data)
+                to_target = self.log_data.oMf[self.tip_frame].actInv(target)
+                error = pin.log(to_target).vector            # 6D pose error, tool frame
+                if np.linalg.norm(error) < tol:
+                    break
+                jacobian = computeFrameJacobian(self.model, self.log_data, q, self.tip_frame,
+                                                ReferenceFrame.LOCAL)
+                step = jacobian.T @ np.linalg.solve(
+                    jacobian @ jacobian.T + damping * np.eye(6), error)
+                q = integrate(self.model, q, step)
+            else:
+                raise RuntimeError(f"inverse kinematics did not converge (error {np.linalg.norm(error):.3g})")
+
+            if (np.any(q < self.model.lowerPositionLimit - 1e-6) or
+                    np.any(q > self.model.upperPositionLimit + 1e-6)):
+                raise RuntimeError("inverse kinematics solution is outside the joint limits")
+
+            # Angles measured from the start, so continuous joints take the short way round.
+            return self.joint_angles(q_start) + difference(self.model, q_start, q)
+
+        raise ValueError("method must be 'k' or 'invk'")
+
     def configure_controller(self):
         # Store settings once so the starting gains can be recorded accurately.
         self.singularity_threshold = 1e-3
@@ -129,7 +178,8 @@ class kinnova_simulator():
         self.joint_damping = 0.2
         
         if self.policy == "PD_joint":
-            self.tune = [1,1,1]
+            self.tune = [np.array([  1,   1,   1,   1,   1,   1,   1])*4,
+                         np.array([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5])*2, self.singularity_threshold]
 
         elif self.policy == "PD_task":
             self.tune = [np.array([200,200,200,5,5,5]),
@@ -142,6 +192,46 @@ class kinnova_simulator():
             self.integral = np.zeros(6)                                  # accumulated task error
             self.integral_zone = 0.05                                    # integrate only within 5 cm
             self.integral_max = np.array([10.0, 10.0, 10.0, 1.0, 1.0, 1.0])  # cap on integral force / torque
+        
+        elif self.policy == "computed_torque_joint":
+            # Initial simulation gains; tune after checking tracking.
+            omega_n = 2.0
+            zeta = 1.0
+
+            self.kp_acc = np.full(self.model.nv, omega_n**2)
+            self.kd_acc = np.full(self.model.nv, 2.0 * zeta * omega_n)
+            self.goal_acc = None
+
+            # Compatibility with existing logging that reads self.tune.
+            self.tune = [
+                self.kp_acc.copy(),
+                self.kd_acc.copy(),
+                self.singularity_threshold,
+            ]
+
+        elif self.policy == "computed_torque_pid_joint":
+            # Acceleration-space gains: simulation starting values.
+            self.kp_acc = np.full(self.model.nv, 4.0)
+            self.kd_acc = np.full(self.model.nv, 4.0)
+            self.ki_acc = np.full(self.model.nv, 0.5)
+
+            # Integral contribution to commanded acceleration [rad/s²].
+            self.integral_acc = np.zeros(self.model.nv)
+            self.integral_acc_limit = np.full(self.model.nv, 0.25)
+
+            # Accumulate only when the joint is near its reference.
+            self.integral_zone = np.deg2rad(5.0)
+
+            self.pid_position_error = np.zeros(self.model.nv)
+            self.goal_acc = None
+
+            # Compatibility with your existing gain logging.
+            self.tune = [
+                self.kp_acc,
+                self.kd_acc,
+                self.singularity_threshold,
+            ]
+
         else:
             raise ValueError("No valid controller selected")
 
@@ -225,6 +315,70 @@ class kinnova_simulator():
                 self.integral = np.clip(self.integral + error * self.dt, -limit, limit)
 
             return tau + jacobian.T @ (self.ki * self.integral)
+
+        elif self.policy == "computed_torque_joint":
+            if self.goal_acc is None:
+                raise ValueError(
+                    "computed_torque_joint requires a trajectory acceleration"
+                )
+
+            q_ref = pin.integrate(
+                self.model, pin.neutral(self.model), target
+            )
+            position_error = pin.difference(
+                self.model, self.q, q_ref
+            )
+            velocity_error = np.asarray(target_velocity) - self.v
+
+            a_ref = np.asarray(self.goal_acc, dtype=float)
+            if a_ref.shape != (self.model.nv,) or not np.all(np.isfinite(a_ref)):
+                raise ValueError("Acceleration reference must have nv finite entries")
+
+            self.acceleration_command = (
+                a_ref
+                + self.kp_acc * position_error
+                + self.kd_acc * velocity_error
+            )
+
+            return pin.rnea(
+                self.model,
+                self.data,
+                self.q,
+                self.v,
+                self.acceleration_command,
+            ).copy()
+
+        elif self.policy == "computed_torque_pid_joint":
+            q_ref = pin.integrate(
+                self.model,
+                pin.neutral(self.model),
+                target,
+            )
+
+            position_error = pin.difference(
+                self.model, self.q, q_ref
+            )
+            velocity_error = target_velocity - self.v
+
+            a_ref = (
+                np.zeros(self.model.nv)
+                if self.goal_acc is None
+                else np.asarray(self.goal_acc, dtype=float)
+            )
+
+            a_cmd = (
+                a_ref
+                + self.kp_acc * position_error
+                + self.kd_acc * velocity_error
+                + self.integral_acc
+            )
+
+            # Save the error for integration after the command is applied.
+            self.pid_position_error = position_error.copy()
+
+            return pin.rnea(
+                self.model, self.data, self.q, self.v, a_cmd
+            ).copy()
 
         else: 
             raise ValueError("No valid controller selected")
@@ -393,7 +547,7 @@ class kinnova_simulator():
             if self.policy == "PD_joint":
                 raise ValueError("PD_joint takes joint targets; an orientation target does not apply")
 
-        if self.policy == "PD_joint":
+        if self.policy in ("PD_joint", "computed_torque_joint", "computed_torque_pid_joint"):
             if target_position.shape != (self.model.nv,):
                 raise ValueError(f"Joint position target must have {self.model.nv} entries")
 
@@ -483,6 +637,34 @@ class kinnova_simulator():
                             tau_requested, command_applied=advance)
         
         if advance:
+            if self.policy == "computed_torque_pid_joint":
+                # Use the FINAL torque, after all clipping/filtering.
+                # Freeze accumulation if any command was modified.
+                command_unchanged = np.allclose(
+                    tau,
+                    tau_requested,
+                    rtol=1e-9,
+                    atol=1e-8,
+                )
+
+                if command_unchanged:
+                    near_reference = (
+                        np.abs(self.pid_position_error)
+                        <= self.integral_zone
+                    )
+
+                    self.integral_acc += np.where(
+                        near_reference,
+                        self.ki_acc * self.pid_position_error * self.dt,
+                        0.0,
+                    )
+
+                    self.integral_acc = np.clip(
+                        self.integral_acc,
+                        -self.integral_acc_limit,
+                        self.integral_acc_limit,
+                    )
+
             next_v = self.v + acceleration * self.dt
             next_q = integrate(self.model, self.q, next_v * self.dt)
             self.v = next_v
@@ -536,10 +718,81 @@ class kinnova_simulator():
 
         print(f"Total computation time: {total_time:.4f} seconds")
 
-def main():
+def tracking_profile_controller(sim, q_target, duration=None, profile_dt=0.001,
+                                max_jerk=10.0, real_time=False):
+    """
+    Move the joints to q_target along a quintic profile and track it with the
+    PD_joint controller plus acceleration feedforward.
+
+    The profile is sampled every profile_dt; the tracker runs every sim.dt and
+    holds the last reference in between. Gains come from sim.tune, velocity and
+    acceleration limits from sim.model_limit(), run length from sim.sim_time.
+    """
+    if sim.policy not in (
+        "computed_torque_joint",
+        "computed_torque_pid_joint",
+    ):
+        raise ValueError(
+            "tracking_profile_controller requires a computed-torque controller"
+        )
+
+    ratio = int(round(profile_dt / sim.dt))
+    if ratio < 1 or abs(ratio * sim.dt - profile_dt) > 1e-9:
+        raise ValueError("profile_dt must be a whole multiple of sim.dt")
+
+    dofs = sim.model.nv
+    v_max, a_max = sim.model_limit()
+    gen = make_generator("quintic", dofs=dofs, dt=profile_dt,
+                         max_velocity=v_max, max_acceleration=a_max, max_jerk=max_jerk)
+
+    q_target = np.asarray(q_target, dtype=float)
+    gen.start(sim.joint_angles(sim.q), q_target, duration=duration)
+    if gen.duration > sim.sim_time:
+        raise ValueError(f"profile takes {gen.duration:.2f} s but sim_time is {sim.sim_time:.2f} s")
+
+    sim.set_targets(q_target, np.zeros(dofs))        # final target, for the run record
+    sim.start_run(q_target, np.zeros(dofs))
+    error = None
+
+    try:
+        steps = int(sim.sim_time / sim.dt)
+        for step in range(steps):
+            start = time.perf_counter()
+
+            if step % ratio == 0:                    # profile tick (slow rate)
+                q_des, qd_des, qdd_des, _ = gen.step()
+                sim.set_targets(q_des, qd_des)
+                sim.goal_acc = qdd_des
+
+            sim.step_robot(step)                     # tracker tick (fast rate)
+
+            if step % 20 == 0:
+                sim.meshcat_viz.display(sim.q)
+            if real_time:
+                time.sleep(max(0.0, sim.dt - (time.perf_counter() - start)))
+
+        sim.step_robot(steps, advance=False)         # Record the exact final state.
+        sim.run_status = "completed"
+        sim.meshcat_viz.display(sim.q)
+
+    except (EOFError, KeyboardInterrupt) as exc:
+        error = exc
+        sim.run_status = "interrupted"
+        raise
+    except Exception as exc:
+        error = exc
+        sim.run_status = "failed"
+        raise
+    finally:
+        sim.goal_acc = None                          # plain PD_joint again afterwards
+        sim.finish_run(error)
+
+    return gen.duration
+
+
+def main_point_to_point():
     sim = None
     try:
-
         sim = kinnova_simulator(init_config="HOME_POSITION",
                                 policy="PD_task",
                                 step_time=0.001,
@@ -581,13 +834,38 @@ def main():
     finally:
         if sim is not None and sim.run_metadata:
             # Export first, so plotting failures cannot discard the CSV record.
-            from data_logger import save_run
+            from .data_logger import save_run
             save_run(sim.trajectory, sim.run_metadata)
             valid_samples = [sample for sample in sim.trajectory if sample["command_valid"]]
             if valid_samples:
-                from plot_trajectory import plot_trajectory
+                from .plot_trajectory import plot_trajectory
                 plot_trajectory(valid_samples)
 
+def main_trajectory_profile():
+    sim = kinnova_simulator(init_config="HOME_POSITION", policy="computed_torque_pid_joint",
+                            step_time=0.001, sim_time=12.0, safety_on=False)
+
+    input("Open Meshcat, then press Enter to start... ")
+
+    try:
+        pose = sim.kinematics(sim.get_intial_joint(), method="k")   # current tool pose
+        # pose[:3] += [0.05, 0.05, -0.05]                             # offset in metres
+        pose[3:] = np.deg2rad([180, 0, 90]) 
+        pose = [0.40305, 0.40305, 0.03, np.deg2rad(180), np.deg2rad(0), np.deg2rad(90)]
+        q_goal = sim.kinematics(pose, method="invk")
+        tracking_profile_controller(sim, q_target=q_goal, duration=6.0, real_time=True)
+        input("Finished. Press Enter to exit and save data and plots... ")
+    except (EOFError, KeyboardInterrupt):
+        pass
+    finally:
+        if sim.run_metadata:
+            from .data_logger import save_run
+            save_run(sim.trajectory, sim.run_metadata)
+            valid_samples = [s for s in sim.trajectory if s["command_valid"]]
+            if valid_samples:
+                from .plot_trajectory import plot_trajectory
+                plot_trajectory(valid_samples)
 
 if __name__ == '__main__':
-    main()
+    # main_point_to_point()
+    main_trajectory_profile()
