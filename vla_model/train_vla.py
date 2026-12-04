@@ -14,7 +14,8 @@ from pathlib import Path
 import random
 import sys
 import time
-
+import torch
+from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 import numpy as np
 from PIL import Image
 
@@ -257,10 +258,7 @@ def validate(torch, model, processor, samples, stats):
     model.get_base_model().vision_backbone.eval()
     return float(np.mean(losses))
 
-
 def train(args, metadata, samples, stats, summary):
-    import torch
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
