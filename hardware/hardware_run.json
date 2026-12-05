@@ -1,0 +1,20 @@
+{
+  "connection": {
+    "ip": "192.168.1.10",
+    "username": "admin",
+    "password": "admin"
+  },
+  "init_config": "HOME_POSITION",
+  "step_time": 0.001,
+  "run_time": 10.0,
+  "safety_on": false,
+  "safety": {
+    "floor_z_m": 0.06,
+    "max_loop_gap_s": 0.020,
+    "safe_hold_steps": 1000,
+    "check_tracking": false,
+    "max_tool_error_m": 0.30,
+    "max_joint_speed_deg_s": 20.0
+  },
+  "print_every_steps": 500
+}

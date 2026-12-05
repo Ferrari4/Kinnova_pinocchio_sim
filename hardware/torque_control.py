@@ -7,9 +7,6 @@ from kortex_api.autogen.client_stubs.DeviceManagerClientRpc import DeviceManager
 from kortex_api.autogen.messages import Session_pb2, ActuatorConfig_pb2, Base_pb2, BaseCyclic_pb2, Common_pb2
 from kortex_api.RouterClient import RouterClientSendOptions
 
-import os
-import sys
-import time
 import math
 import threading
 
