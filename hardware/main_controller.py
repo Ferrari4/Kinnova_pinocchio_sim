@@ -5,50 +5,47 @@ import numpy as np
 import pinocchio as pin
 from pathlib import Path
 from kortex_api.autogen.messages import Base_pb2
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
 from sim.main_sim import kinnova_simulator
 from connection import DeviceConnection
 from torque_control import torque_controller_hardware
-
-from rrt_star_planner import CollisionWorld, plan_to_pose
-URDF = Path(__file__).resolve().parents[1] / "robot/urdf/gen3_7dof_vision_robotiq_85.urdf"
 
 MAX_TOOL_ERROR_M = 0.30        # stop if the tool is more than 10 cm from the goal
 MAX_JOINT_SPEED_DEG_S = 20.0   # stop if any joint moves faster than 20 deg/s
 MAX_LOOP_GAP_S = 0.020    # a gap this long between commands counts as a stall
 SAFE_HOLD_STEPS = 1000    # gravity-only steps (1 s) before stopping the run
+FLOOR_Z_M = 0.06   # trip height (m); the lowest height you set on the arm was 0.034
+
+# Tool position (m) and 3x3 rotation in the base frame, from the robot's own model.
+# Kortex reports orientation as x-y-z Euler angles in degrees: R = Rz @ Ry @ Rx.
+# angles_deg: 7 joint angles in degrees.
 
 def hardware_j2c(hardware, angles_deg):
-    #Tool position (m) and 3x3 rotation in the base frame, from the robot's own model.
-    #angles_deg: 7 joint angles in degrees.
     joint_angles = Base_pb2.JointAngles()
     for i, angle in enumerate(angles_deg):
         joint = joint_angles.joint_angles.add()
         joint.joint_identifier = i
         joint.value = angle
     pose = hardware.base.ComputeForwardKinematics(joint_angles)
-    # Kortex reports orientation as x-y-z Euler angles in degrees: R = Rz @ Ry @ Rx.
     position = np.array([pose.x, pose.y, pose.z])
     rotation = pin.rpy.rpyToMatrix(np.deg2rad([pose.theta_x, pose.theta_y, pose.theta_z]))
     return position, rotation
 
+# Tool position (m) and 3x3 rotation in the base frame.
+# Joint: 7 joint angles in radians. If None, the current state sim.q is used.
+
 def sim_j2c(sim, joint=None):
-    #Tool position (m) and 3x3 rotation in the base frame.
-    #joint: 7 joint angles in radians. If None, the current state sim.q is used.
-    
     if joint is None:
         q = sim.q
     else:
         q = pin.integrate(sim.model, pin.neutral(sim.model), np.asarray(joint, dtype=float))
-
     pin.framesForwardKinematics(sim.model, sim.data, q)
     pose = sim.data.oMf[sim.tip_frame]
     return pose.translation.copy(), pose.rotation.copy()
 
+ # Stop the run if the arm strays from the goal or moves too fast.
+
 def check_safety(sim, goal_xyz):
-    # Stop the run if the arm strays from the goal or moves too fast.
     position, _ = sim_j2c(sim)
     tool_error = np.linalg.norm(position - goal_xyz)
     if tool_error > MAX_TOOL_ERROR_M:
@@ -92,7 +89,7 @@ def get_params_hardware(hardware, feedback=None, sim=None):
 
     return params, feedback, joints, base
 
-def update_data_sim(sim, hardware):
+def update_data_to_sim(sim, hardware):
     params, _, joints, _ = get_params_hardware(hardware, hardware.base_feedback)
 
     if len(joints) != sim.model.nv:
@@ -107,7 +104,6 @@ def update_data_sim(sim, hardware):
     sim.q = pin.integrate(sim.model, pin.neutral(sim.model), angles)
     sim.v = velocities
 
-FLOOR_Z_M = 0.06   # trip height (m); the lowest height you set on the arm was 0.034
 def safety_boundary(tool_pos, sim, hardware, joint_index):
     if tool_pos[2] > FLOOR_Z_M:
         return
@@ -118,7 +114,7 @@ def safety_boundary(tool_pos, sim, hardware, joint_index):
     raise RuntimeError(f"Emergency stop: tool reached the floor limit (z = {tool_pos[2]:.3f} m).")
 
 def gravity_torques(sim, hardware, joint_index):
-    update_data_sim(sim, hardware)
+    update_data_to_sim(sim, hardware)
     gravity = pin.computeGeneralizedGravity(sim.model, sim.data, sim.q)
     return gravity[joint_index]
 
@@ -168,15 +164,11 @@ def main():
                     return 1
 
                 hardware.base_feedback = hardware.base_cyclic.RefreshFeedback()
-                update_data_sim(sim, hardware)
+                update_data_to_sim(sim, hardware)
 
                 # goal_rot: 3x3 rotation matrix for the model's tip frame, expressed in the base frame.
                 goal_pos, goal_vel, goal_orien = get_targets(sim)
                 sim.set_targets(goal_pos, goal_vel, target_orientation=goal_orien)
-
-                world = CollisionWorld(sim.model, URDF, [URDF.parent, URDF.parent.parent], floor_z=FLOOR_Z_M)
-                start_angles = pin.difference(sim.model, pin.neutral(sim.model), sim.q)
-                plan = plan_to_pose(sim.model, world, start_angles, goal_pos, goal_orien, sim.tip_frame, sim.dt)
 
                 sim.torque_control(sim.goal_pos, sim.goal_vel) 
                 
@@ -185,17 +177,12 @@ def main():
                     print("Could not start torque mode.")
                     return 1
                 
-                update_data_sim(sim, hardware)
+                update_data_to_sim(sim, hardware)
                 next_tick = time.perf_counter()
                 last_send = next_tick
                 safe_steps_left = None   # None = normal control; a number = gravity-only countdown
 
-                # for step in range(int(round(sim.sim_time / sim.dt))):
-                for step in range(len(plan["time"]) + 2000):
-                    k = min(step, len(plan["time"]) - 1)
-                    sim.goal_pos = plan["tool_pose"][k].copy()
-                    sim.goal_vel = plan["tool_vel"][k].copy()
-
+                for step in range(int(round(sim.sim_time / sim.dt))):
                     if safe_steps_left is None:
                         tau_nominal = sim.torque_control(sim.goal_pos, sim.goal_vel)
                         tau = np.clip(tau_nominal, -sim.model.effortLimit, sim.model.effortLimit)
@@ -223,14 +210,14 @@ def main():
 
                     last_send = time.perf_counter()
                     feedback = hardware.step_with_torque(command_torques)
-                    update_data_sim(sim, hardware)
+                    update_data_to_sim(sim, hardware)
                     params, _, _, _ = get_params_hardware(hardware, hardware.base_feedback, sim)
                     # check_safety(sim, goal_pos)
                     safety_boundary(params["tool_position"], sim, hardware, joint_index)
 
                     if step % 500 == 0:
                         position, rotation = sim_j2c(sim)
-                        angle = np.rad2deg(np.linalg.norm(pin.log3(sim.goal_pos[:3, :3] @ rotation.T)))
+                        angle = np.rad2deg(np.linalg.norm(pin.log3(goal_orien @ rotation.T)))
                         print(f"step {step}: tool error {np.linalg.norm(position - goal_pos):.4f} m, "
                               f"orientation error {angle:.1f} deg")
        

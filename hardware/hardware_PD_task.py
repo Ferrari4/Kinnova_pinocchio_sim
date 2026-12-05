@@ -1,14 +1,12 @@
 import numpy as np
 import pinocchio as pin
 
-
 class SingularityError(RuntimeError):
     def __init__(self, sigma_min, threshold):
         super().__init__(
             f'Singularity guard: scaled sigma_min={sigma_min:.6g} <= '
             f'threshold={threshold}'
         )
-
 
 def pd_task_torque(
     model, data, tip_frame, q, v, target_pose, target_velocity,

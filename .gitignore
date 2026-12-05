@@ -29,13 +29,14 @@ dist/
 .DS_Store
 Thumbs.db
 
-.meshcat-server.log
+/sim/.meshcat-server.log
 
 # Folders
 logs/
 plots/
 datasets/
 vla_runs/
+test codes/
 
 # Generated files
 *.pdf

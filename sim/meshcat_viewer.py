@@ -2,10 +2,8 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-
 import meshcat
 import zmq
-
 
 def server_web_url(zmq_url, timeout_ms=300):
     context = zmq.Context()

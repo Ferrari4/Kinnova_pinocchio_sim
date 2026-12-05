@@ -18,7 +18,6 @@ import numpy as np
 
 TIMEZONE = ZoneInfo("America/New_York")
 
-
 def _jsonable(value):
     if isinstance(value, np.ndarray):
         return _jsonable(value.tolist())

@@ -2,10 +2,9 @@
 from pathlib import Path
 
 import matplotlib
-matplotlib.use("Agg")  # Save figures without opening GUI windows.
+matplotlib.use("Agg") 
 import matplotlib.pyplot as plt
 import numpy as np
-
 
 def plot_trajectory(trajectory, *, output_dir=None):
     """Create joint-motion, joint-torque, and Cartesian tip-motion figures.
@@ -123,6 +122,26 @@ def plot_trajectory(trajectory, *, output_dir=None):
         filenames["barrier"] = "figure_4_safety_barrier.png"
 
     paths = {}
+    xyz = data["position"]
+    fig_path = plt.figure(figsize=(8, 7))
+    ax = fig_path.add_subplot(111, projection="3d")
+
+    ax.plot(*xyz.T, color="tab:blue", linewidth=1.5, label="Tool path")
+    ax.scatter(*xyz[0], color="tab:green", marker="o", s=50, label="Start")
+    ax.scatter(*xyz[-1], color="tab:red", marker="x", s=60, label="End")
+
+    ax.set(
+        title="Figure 5: Tool path in world coordinates",
+        xlabel="X (m)",
+        ylabel="Y (m)",
+        zlabel="Z (m)",
+    )
+    ax.set_aspect("equal")
+    ax.legend()
+    fig_path.tight_layout()
+
+    figures["tool_path"] = fig_path
+    filenames["tool_path"] = "figure_5_tool_path_3d.png"
     try:
         destination.mkdir(parents=True, exist_ok=True)
         # Preserve raw samples, including the original configuration storage.

@@ -1,0 +1,27 @@
+{
+  "policy": "PD_joint",
+  "policy_options": ["PD_task", "PID_task", "PD_joint", "PD_Trajectory", "PID_Trajectory"],
+  "init_config": "HOME_POSITION",
+  "step_time": 0.001,
+  "sim_time": 10.0,
+  "safety_on": false,
+  "real_time": false,
+
+  "task": {
+    "position_m": [0.4, 0.4, 0.03],
+    "linear_velocity_m_s": [0.0, 0.0, 0.0],
+    "rpy_deg":  [180.0, 0.0, 90.0],
+    "rpy_vel_deg_s": null
+  },
+
+  "joint": {
+    "position_deg":   [0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5],
+    "velocity_deg_s": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+  },
+
+  "trajectory": {
+    "position_m": [0.4, 0.4, 0.3],
+    "rpy_deg": [180.0, 0.0, 90.0],
+    "duration_s": 6.0
+  }
+}

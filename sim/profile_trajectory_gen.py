@@ -1,24 +1,3 @@
-"""
-Joint-space trajectory generators with a common interface.
-
-Two profiles, same calls, so a controller can switch between them by name:
-
-    gen = make_generator("quintic", dofs=6, dt=0.001,
-                         max_velocity=[...], max_acceleration=[...], max_jerk=[...])
-    gen.start(q_measured, q_target)          # once per move
-    q_des, qd_des, qdd_des, done = gen.step()  # once per control cycle
-
-    "quintic" - 5th-order polynomial, rest to rest. Pure numpy.
-    "scurve"  - jerk-limited, time-optimal profile from Ruckig (pip install ruckig).
-
-After the move finishes, step() keeps returning the target with zero velocity
-and acceleration, so the controller holds the final pose.
-
-Run this file directly to compare the two profiles:
-
-    python trajectory_generators.py
-"""
-
 import numpy as np
 
 def _as_array(value, dofs, name):
@@ -78,7 +57,8 @@ class QuinticGenerator(_Generator):
         return pos, vel, acc
 
     MIN_DURATION = 1.0
-    def start(self, q_current, q_target, duration=None, qd_current=None, qdd_current=None, qd_target=None, qdd_target=None):
+    def start(self, q_current, q_target, duration=None, qd_current=None, 
+              qdd_current=None, qd_target=None, qdd_target=None):
         self._q0 = _as_array(q_current, self.dofs, "q_current")
         self._target = _as_array(q_target, self.dofs, "q_target")
         self._delta = self._target - self._q0
