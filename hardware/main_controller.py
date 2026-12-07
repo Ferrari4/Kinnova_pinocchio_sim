@@ -8,14 +8,10 @@ from kortex_api.autogen.messages import Base_pb2
 from connection import DeviceConnection
 from torque_control import torque_controller_hardware
 from hardware_recorder import HardwareRunRecorder
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT))
+sys.path.insert(0, str(PROJECT_ROOT / "sim"))   # main_sim imports its neighbours by bare name
 from sim.main_sim import kinnova_simulator, targets_from_config
-
-# MAX_TOOL_ERROR_M = 0.30        # stop if the tool is more than 10 cm from the goal
-# MAX_JOINT_SPEED_DEG_S = 20.0   # stop if any joint moves faster than 20 deg/s
-# MAX_LOOP_GAP_S = 0.020    # a gap this long between commands counts as a stall
-# SAFE_HOLD_STEPS = 1000    # gravity-only steps (1 s) before stopping the run
-# FLOOR_Z_M = 0.06   # trip height (m); the lowest height you set on the arm was 0.034
 
 # Tool position (m) and 3x3 rotation in the base frame, from the robot's own model.
 # Kortex reports orientation as x-y-z Euler angles in degrees: R = Rz @ Ry @ Rx.
@@ -177,12 +173,14 @@ def control_run(run, config, sim_config):
                 targets = targets_from_config(sim, sim_config)
                 if "goal_pos" not in targets:
                     raise NotImplementedError(f"{policy} is not wired into the hardware loop yet.")
+                
                 # One call for every policy: the simulator decides what the values mean.
                 sim.set_targets(targets["goal_pos"], targets["goal_vel"],
                                 target_orientation=targets.get("goal_orien"),
                                 target_angular_velocity=targets.get("goal_rotvel"))
                 goal_pos = sim.goal_tool_pose[:3, 3].copy()      # tool goal, base frame (m)
                 goal_orien = sim.goal_tool_pose[:3, :3].copy()   # 3x3 rotation, base frame
+                
                 # The target is shared with the simulator, where a low goal is harmless.
                 if goal_pos[2] <= safety["floor_z_m"]:
                     raise ValueError(f"Target height {goal_pos[2]:.3f} m is at or below the floor "
