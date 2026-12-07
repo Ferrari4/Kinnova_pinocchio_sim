@@ -1,6 +1,7 @@
 """Record received hardware states and save CSVs/plots after control stops."""
 
 import csv
+import sys
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -8,15 +9,37 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pinocchio as pin
 
-from data_logger import save_run
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(PROJECT_ROOT / 'sim'))
+from csv_writter import save_run
+
+# Width of the moving average applied to both acceleration signals. Measured
+# acceleration is the time derivative of encoder velocity, which is too noisy
+# to read at 1 kHz without smoothing.
+ACCELERATION_FILTER_WINDOW_S = 0.020
+
+
+def _moving_average(values, window):
+    """Centred moving average down each column, ignoring NaN entries."""
+    kernel = np.ones(window)
+    valid = np.isfinite(values)
+    filled = np.where(valid, values, 0.0)
+    out = np.full(values.shape, np.nan)
+    for j in range(values.shape[1]):
+        count = np.convolve(valid[:, j].astype(float), kernel, mode='same')
+        total = np.convolve(filled[:, j], kernel, mode='same')
+        keep = valid[:, j] & (count > 0)
+        out[keep, j] = total[keep] / count[keep]
+    return out
 
 
 class HardwareRunRecorder:
     def __init__(self, sim):
         self.samples = []
         self.feedback_rows = []
+        self.model = sim.model
+        self.measured_acceleration = None
+        self.predicted_acceleration = None
         self.status = 'running'
         self.error = None
         self.metadata = dict(
@@ -34,8 +57,8 @@ class HardwareRunRecorder:
             command_semantics='Command in each response row was sent before that row feedback; command_time_s records send start.',
             command_applied_semantics='True means cyclic response received, not proof torque was physically achieved.',
             measured_torque_semantics='Raw Kortex joint sensor torque; sign not corrected to command convention.',
-            acceleration_semantics='Joint angular and tool-origin accelerations unavailable; their CSV cells remain blank. Raw base/wrist IMU linear acceleration is recorded separately in sensor axes without gravity removal.',
-            frames='CSV tool pose is URDF end_effector_link in model base. Feedback CSV tool point is configured robot tool in robot base.',
+            acceleration_semantics='Filled in after the run; see add_accelerations.',
+            frames=f'CSV tool pose is URDF {sim.model.frames[sim.tip_frame].name} in model base. Feedback CSV tool point is configured robot tool in robot base.',
         )
 
     def record(self, sim, feedback, elapsed, *, tau=None, requested=None, command_time=None):
@@ -85,16 +108,52 @@ class HardwareRunRecorder:
             row[f'raw_velocity_deg_s_j{i}'] = actuator.velocity
             row[f'fault_bank_a_j{i}'] = actuator.fault_bank_a
             row[f'fault_bank_b_j{i}'] = actuator.fault_bank_b
-            # Command components belong to the pre-send state, distinct from
-            # gravity recomputed at this row's post-response measured state.
-            components = getattr(sim, 'last_torque_components', {})
-            index = sim.model.joints[sim.model.getJointId(f'joint_{i}')].idx_v
-            for key in ('gravity', 'proportional', 'derivative', 'joint_damping'):
-                values = components.get(key)
-                row[f'command_{key}_torque_Nm_j{i}'] = (
-                    float(values[index]) if has_command and values is not None else None
-                )
         self.feedback_rows.append(row)
+
+    def add_accelerations(self):
+        """Fill in measured and model-predicted joint acceleration after the run.
+
+        Measured: time derivative of the encoder velocity.
+        Predicted: what the model says the sent torque should produce from the
+        measured state (forward dynamics). The arm has no acceleration command,
+        so this is the "requested" side of the comparison.
+        Both are smoothed with the same moving average so they stay aligned.
+        """
+        t = np.array([s['time'] for s in self.samples])
+        if len(t) < 3 or np.any(np.diff(t) <= 0):
+            return
+        velocity = np.array([s['v'] for s in self.samples])
+        measured = np.gradient(velocity, t, axis=0)
+
+        data = self.model.createData()
+        predicted = np.full(velocity.shape, np.nan)
+        for k, sample in enumerate(self.samples):
+            if sample['command_valid']:
+                predicted[k] = pin.aba(self.model, data, sample['configuration'],
+                                       sample['v'], sample['tau'])
+
+        window = max(1, int(round(ACCELERATION_FILTER_WINDOW_S / np.median(np.diff(t)))))
+        window += (window + 1) % 2     # odd, so the average is centred
+        measured = _moving_average(measured, window)
+        predicted = _moving_average(predicted, window)
+
+        for k, (sample, row) in enumerate(zip(self.samples, self.feedback_rows)):
+            sample['a'] = measured[k]
+            for j in range(self.model.nv):
+                row[f'model_predicted_acceleration_rad_s2_j{j + 1}'] = (
+                    predicted[k, j] if np.isfinite(predicted[k, j]) else None
+                )
+        self.measured_acceleration = measured
+        self.predicted_acceleration = predicted
+        self.metadata.update(
+            acceleration_semantics='joint_acceleration columns are the time derivative of encoder velocity, '
+            'not a sensor reading. model_predicted_acceleration columns (feedback CSV) are forward dynamics '
+            'of the sent torque at the measured state. Both use the same centred moving average. '
+            'Tool-origin acceleration stays blank. Raw base/wrist IMU linear acceleration is recorded '
+            'separately in sensor axes without gravity removal.',
+            acceleration_filter_window_s=ACCELERATION_FILTER_WINDOW_S,
+            acceleration_filter_window_samples=window,
+        )
 
     def finish(self, status, error=None):
         self.status = status
@@ -102,6 +161,11 @@ class HardwareRunRecorder:
             self.error = f'{type(error).__name__}: {error}'
 
     def save(self, *, output_dir=None, plots_dir=None):
+        try:
+            self.add_accelerations()
+        except Exception as error:
+            # Never lose the run data over a derived quantity.
+            print(f'Acceleration post-processing failed: {type(error).__name__}: {error}')
         metadata = dict(self.metadata, run_status=self.status,
                         singularity_detected=self.status == 'singularity_stop',
                         stop_reason=self.error or self.status,
@@ -183,6 +247,24 @@ class HardwareRunRecorder:
             for ax in axes:
                 ax.grid(alpha=.25)
             fig.suptitle('URDF end-effector tracking in model base frame')
+
+            if self.measured_acceleration is not None:
+                fig, axes = plt.subplots(4, 2, sharex=True, figsize=(12, 12))
+                figures['joint_acceleration'] = fig
+                for j, ax in enumerate(axes.flat):
+                    if j == 7:
+                        ax.set_visible(False)
+                        continue
+                    ax.plot(t, self.predicted_acceleration[:, j], label='Model-predicted from sent torque')
+                    ax.plot(t, self.measured_acceleration[:, j], label='Measured (from encoder velocity)')
+                    ax.set_title(f'Joint {j+1}')
+                    ax.set_ylabel('Acceleration (rad/s²)')
+                    ax.set_xlabel('Elapsed time (s)')
+                    ax.grid(alpha=.25)
+                axes[0, 0].legend()
+                fig.suptitle('Joint acceleration: model prediction vs hardware '
+                             f'({ACCELERATION_FILTER_WINDOW_S * 1000:.0f} ms moving average)')
+
             for name, fig in figures.items():
                 fig.tight_layout(rect=(0, 0, 1, .95))
                 path = destination / f'{name}.png'

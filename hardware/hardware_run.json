@@ -1,0 +1,28 @@
+{
+  "connection": {
+    "ip": "192.168.1.10",
+    "username": "admin",
+    "password": "admin"
+  },
+  "init_config": "HOME_POSITION",
+  "step_time": 0.001,
+  "run_time": 10.0,
+  "safety_on": false,
+  "safety": {
+    "_help": {
+      "floor_z_m": "Emergency stop if the tool goes at or below this height (m). Lowest height set on the arm was 0.034.",
+      "max_loop_gap_s": "A gap this long between two commands counts as a stall; the arm then holds with gravity only.",
+      "safe_hold_steps": "Gravity-only steps after a stall before the run is stopped (1000 = 1 s).",
+      "check_tracking": "true = also enforce the profile closeness and velocity limits below; false = they are ignored.",
+      "max_tool_error_m": "Stop if the tool is further than this from the goal (m).",
+      "max_joint_speed_deg_s": "Stop if any joint moves faster than this (deg/s)."
+    },
+    "floor_z_m": 0.06,
+    "max_loop_gap_s": 0.020,
+    "safe_hold_steps": 1000,
+    "check_tracking": false,
+    "max_tool_error_m": 0.30,
+    "max_joint_speed_deg_s": 20.0
+  },
+  "print_every_steps": 500
+}

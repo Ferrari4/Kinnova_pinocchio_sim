@@ -588,6 +588,39 @@ class kinnova_simulator():
 
         return gen.duration
 
+def targets_from_config(sim, config):
+    if sim.policy in ("PD_task", "PID_task"):
+        task = config["task"]
+
+        goal_orien = None
+        if task["rpy_deg"] is not None:
+            rpy_rad = np.deg2rad(task["rpy_deg"])
+            if rpy_rad.shape != (3,) or not np.all(np.isfinite(rpy_rad)):
+                raise ValueError("task.rpy_deg must contain three finite angles [roll, pitch, yaw]")
+            goal_orien = pin.rpy.rpyToMatrix(*rpy_rad)
+
+        goal_rotvel = None
+        if task["rpy_vel_deg_s"] is not None:
+            goal_rotvel = np.deg2rad(task["rpy_vel_deg_s"])
+            if goal_rotvel.shape != (3,) or not np.all(np.isfinite(goal_rotvel)):
+                raise ValueError("task.rpy_vel_deg_s must contain three finite values [wx, wy, wz]")
+
+        return dict(goal_pos=task["position_m"], goal_vel=task["linear_velocity_m_s"],
+                    goal_orien=goal_orien, goal_rotvel=goal_rotvel)
+
+    if sim.policy == "PD_joint":
+        joint = config["joint"]
+        return dict(goal_pos=np.deg2rad(joint["position_deg"]),
+                    goal_vel=np.deg2rad(joint["velocity_deg_s"]))
+
+    if sim.policy in ("PD_Trajectory", "PID_Trajectory"):
+        trajectory = config["trajectory"]
+        goal_pose = np.r_[trajectory["position_m"], np.deg2rad(trajectory["rpy_deg"])]
+        return dict(q_target=sim.get_kinematics(goal_pose, method="invk"),
+                    duration=trajectory["duration_s"])
+
+    raise ValueError(f"Unknown policy: {sim.policy}")
+
 def main(config):
     policy = config["policy"]
     if policy not in ("PD_task", "PID_task", "PD_joint", "PD_Trajectory", "PID_Trajectory"):
@@ -603,52 +636,13 @@ def main(config):
             safety_on=config["safety_on"],
         )
         input("Open Meshcat, then press Enter to start... ")
-
-        if policy in ("PD_task", "PID_task"):
-            task = config["task"]
-
-            goal_orien = None
-            if task["rpy_deg"] is not None:
-                rpy_rad = np.deg2rad(task["rpy_deg"])
-                if rpy_rad.shape != (3,) or not np.all(np.isfinite(rpy_rad)):
-                    raise ValueError("task.rpy_deg must contain three finite angles [roll, pitch, yaw]")
-                goal_orien = pin.rpy.rpyToMatrix(*rpy_rad)
-
-            goal_rotvel = None
-            if task["rpy_vel_deg_s"] is not None:
-                goal_rotvel = np.deg2rad(task["rpy_vel_deg_s"])
-                if goal_rotvel.shape != (3,) or not np.all(np.isfinite(goal_rotvel)):
-                    raise ValueError("task.rpy_vel_deg_s must contain three finite values [wx, wy, wz]")
-
-            sim.simulate_controller(
-                goal_pos=task["position_m"],
-                goal_vel=task["linear_velocity_m_s"],
-                goal_orien=goal_orien,
-                goal_rotvel=goal_rotvel,
-                real_time=config["real_time"],
-            )
-
-        elif policy == "PD_joint":
-            joint = config["joint"]
-            sim.simulate_controller(
-                goal_pos=np.deg2rad(joint["position_deg"]),
-                goal_vel=np.deg2rad(joint["velocity_deg_s"]),
-                real_time=config["real_time"],
-            )
-
+        targets = targets_from_config(sim, config)
+        
+        if policy in ("PD_task", "PID_task", "PD_joint"):
+            sim.simulate_controller(**targets, real_time=config["real_time"])
         else:
-            trajectory = config["trajectory"]
-            goal_pose = np.r_[
-                trajectory["position_m"],
-                np.deg2rad(trajectory["rpy_deg"]),
-            ]
-            q_goal = sim.get_kinematics(goal_pose, method="invk")
-            sim.simulate_tracking_controller(
-                q_target=q_goal,
-                duration=trajectory["duration_s"],
-                real_time=config["real_time"],
-            )
-
+            sim.simulate_tracking_controller(**targets, real_time=config["real_time"])
+       
         input("Finished. Press Enter to exit and save data and plots... ")
 
     except SingularityError as exc:
